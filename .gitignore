@@ -1,0 +1,4 @@
+# Local configuration and installed packages
+.env
+.env.*
+node_modules/
