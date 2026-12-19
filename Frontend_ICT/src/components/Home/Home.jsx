@@ -358,8 +358,8 @@ const Home = () => {
                     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
                   </svg>
                   <div>
-                    <p>+91 471 2700 200</p>
-                    <p>+91 471 2700 300</p>
+                    <p>+91-1000000001</p>
+                    <p>+91-1000000002</p>
                   </div>
                 </div>
                 <div className="contact-item">
@@ -368,8 +368,8 @@ const Home = () => {
                     <polyline points="22,6 12,13 2,6"/>
                   </svg>
                   <div>
-                    <p>info@ictkerala.org</p>
-                    <p>admissions@ictkerala.org</p>
+                    <p>contact1@emailtest.com</p>
+                    <p>contact2@emailtest.com</p>
                   </div>
                 </div>
               </div>

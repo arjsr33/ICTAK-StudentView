@@ -118,13 +118,13 @@ const Contact = () => {
               </div>
               <div className="contact-item">
                 <h4>📞 Phone</h4>
-                <p>+91 471 2700 200</p>
-                <p>+91 471 2700 300</p>
+                <p>+91-1000000001</p>
+                <p>+91-1000000002</p>
               </div>
               <div className="contact-item">
                 <h4>✉️ Email</h4>
-                <p>info@ictkerala.org</p>
-                <p>admissions@ictkerala.org</p>
+                <p>contact1@emailtest.com</p>
+                <p>contact2@emailtest.com</p>
               </div>
               <div className="contact-item">
                 <h4>🕒 Office Hours</h4>
