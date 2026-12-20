@@ -1,179 +1,49 @@
-const express = require('express');
-const multer = require('multer');
-const authenticateToken = require('../middleware/authenticateToken');
-const router = express.Router();
+const router = require('express').Router();
+const { studentOnly } = require('../middleware/authenticateToken');
+const Course = require('../model/studentCourseData');
+const { Work } = require('../model/records');
+const { check, field, id } = require('../lib/validation');
+const { assignmentFor, records } = require('../lib/academics');
+const { receive, validateFile } = require('../lib/uploads');
 
-const weeklySubmissionData = require('../model/weeklySubmissionData');
-const projectSubmissionData = require('../model/projectSubmissionData');
-
-// Configure multer for file uploads (in-memory storage)
-const storage = multer.memoryStorage();
-const upload = multer({ 
-    storage: storage,
-    limits: {
-        fileSize: 10 * 1024 * 1024, // 10MB limit
-    },
-    fileFilter: (req, file, cb) => {
-        // Add file type validation if needed
-        cb(null, true);
+router.post('/:task', studentOnly, receive, async (req, res) => {
+  const student = req.user.email;
+  const assignment = await assignmentFor(student);
+  check(assignment, 'Select a project first.', 409);
+  const { tasks } = await records(student, assignment);
+  const task = tasks.find((t) => t.key === req.params.task);
+  check(task && !task.locked, 'This submission is not open.', 403);
+  const comments = field(req.body.comments, 'description', 3000, true);
+  const links = field(req.body.links, 'links', 3000, true);
+  check(links || req.file, 'Include a file or a link.');
+  if (links) {
+    for (const link of links.split(/\s+/)) {
+      check(URL.canParse(link) && /^https?:\/\//i.test(link), 'Use full web links, one per line.');
     }
+  }
+  validateFile(req.file);
+  const work = await Work.create({
+    student,
+    project: assignment.p_id,
+    task: task.key,
+    comments,
+    links,
+    filename: req.file?.originalname,
+    bytes: req.file?.size,
+    attachment: req.file?.buffer,
+  });
+  res.status(201).json({ receipt: work._id, createdAt: work.createdAt });
 });
 
-// POST /api/submissions/weekly/:studentId - Submit Weekly Assignment
-router.post('/weekly/:studentId', authenticateToken, upload.single('files'), async (req, res) => {
-    try {
-        const { studentId } = req.params;
-        const { selectedWeek, links, comments } = req.body;
-
-        if (!studentId) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Student ID is required' 
-            });
-        }
-
-        if (!selectedWeek) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Week selection is required' 
-            });
-        }
-
-        const weeklySubmission = {
-            s_id: studentId,
-            week: selectedWeek,
-            links: links || '',
-            files: req.file ? req.file.originalname : '',
-            comments: comments || '',
-            mentormarks: "Yet to be graded",
-            mentorcomments: "Yet to be graded",
-        };
-
-        const updatedSubmission = await weeklySubmissionData.findOneAndUpdate(
-            { s_id: studentId, week: selectedWeek },
-            { $set: weeklySubmission },
-            { new: true, upsert: true }
-        );
-
-        res.status(201).json({ 
-            success: true,
-            message: 'Weekly submission uploaded successfully!',
-            data: updatedSubmission
-        });
-    } catch (error) {
-        console.error('Error uploading weekly submission:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error while uploading weekly submission',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
-});
-
-// POST /api/submissions/project/:studentId - Submit Final Project
-router.post('/project/:studentId', authenticateToken, upload.single('files'), async (req, res) => {
-    try {
-        const { studentId } = req.params;
-        const { links, comments } = req.body;
-
-        if (!studentId) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Student ID is required' 
-            });
-        }
-
-        const projectSubmission = {
-            s_id: studentId,
-            links: links || '',
-            files: req.file ? req.file.originalname : '',
-            comments: comments || '',
-        };
-
-        const updatedSubmission = await projectSubmissionData.findOneAndUpdate(
-            { s_id: studentId },
-            { $set: projectSubmission },
-            { new: true, upsert: true }
-        );
-
-        res.status(201).json({ 
-            success: true,
-            message: 'Project submission uploaded successfully!',
-            data: updatedSubmission
-        });
-    } catch (error) {
-        console.error('Error uploading project submission:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error while uploading project submission',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
-});
-
-// GET /api/submissions/weekly/:studentId - Get Student's Weekly Submissions
-router.get('/weekly/:studentId', authenticateToken, async (req, res) => {
-    try {
-        const { studentId } = req.params;
-        
-        if (!studentId) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Student ID is required' 
-            });
-        }
-
-        const submissions = await weeklySubmissionData.find({ s_id: studentId });
-        
-        res.status(200).json({
-            success: true,
-            message: 'Weekly submissions retrieved successfully',
-            data: submissions
-        });
-    } catch (error) {
-        console.error('Error fetching weekly submissions:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error while fetching weekly submissions',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
-});
-
-// GET /api/submissions/project/:studentId - Get Student's Project Submission
-router.get('/project/:studentId', authenticateToken, async (req, res) => {
-    try {
-        const { studentId } = req.params;
-        
-        if (!studentId) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Student ID is required' 
-            });
-        }
-
-        const submission = await projectSubmissionData.findOne({ s_id: studentId });
-        
-        if (!submission) {
-            return res.status(404).json({ 
-                success: false,
-                message: 'Project submission not found' 
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            message: 'Project submission retrieved successfully',
-            data: submission
-        });
-    } catch (error) {
-        console.error('Error fetching project submission:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error while fetching project submission',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
+router.get('/:id/file', async (req, res) => {
+  const query = { _id: id(req.params.id) };
+  if (req.user.role !== 'staff') query.student = req.user.email;
+  if (req.user.role === 'teacher') {
+    query.student = { $in: await Course.distinct('s_id', { teacherId: req.user._id }) };
+  }
+  const work = await Work.findOne(query).select('+attachment');
+  check(work?.attachment, 'File unavailable.', 404);
+  res.attachment(work.filename).type('application/octet-stream').send(work.attachment);
 });
 
 module.exports = router;

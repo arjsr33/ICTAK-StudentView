@@ -1,12 +1,11 @@
 {
-  "name": "ICT Academy of Kerala - Student Portal",
-  "short_name": "ICTAK Portal",
-  "description": "Student portal for ICT Academy of Kerala - Track your progress, submit assignments, and manage your projects",
+  "name": "Chandni Academy",
+  "short_name": "Chandni Academy",
+  "description": "Chandni Academy learning portal for students, teachers and administrators",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#FF4D6D",
-  "orientation": "portrait-primary",
+  "background_color": "#F4F7FA",
+  "theme_color": "#006B83",
   "scope": "/",
   "lang": "en",
   "categories": ["education", "productivity", "utilities"],
@@ -20,13 +19,13 @@
       "src": "/web-app-manifest-192x192.png",
       "type": "image/png",
       "sizes": "192x192",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/web-app-manifest-512x512.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/apple-touch-icon.png",
@@ -46,6 +45,11 @@
           "sizes": "96x96"
         }
       ]
+    },
+    {
+      "name": "Teacher and admin login",
+      "short_name": "Teachers",
+      "url": "/login?view=teacher"
     },
     {
       "name": "Login",

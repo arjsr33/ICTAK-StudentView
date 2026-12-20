@@ -1,293 +1,146 @@
-const express = require('express');
-const jwt = require('jsonwebtoken');
+const router = require('express').Router();
 const bcrypt = require('bcrypt');
-const authenticateToken = require('../middleware/authenticateToken');
-const router = express.Router();
-
+const crypto = require('node:crypto');
+const { rateLimit } = require('express-rate-limit');
 const Signup = require('../model/Signup');
-const studentCourseData = require('../model/studentCourseData');
+const Course = require('../model/studentCourseData');
+const { check, field, email, phone } = require('../lib/validation');
+const { authenticateToken, startSession, clearSession } = require('../middleware/authenticateToken');
 
-// JWT secret and bcrypt config
-const JWT_SECRET = process.env.JWT_SECRET;
-const SALT_ROUNDS = 12;
-
-// Helper functions
-const generateRandomExitScore = () => Math.floor(Math.random() * 100);
-const calculateGrade = (score) => {
-    if (score >= 90) return 'A';
-    if (score >= 80) return 'B';
-    if (score >= 70) return 'C';
-    if (score >= 60) return 'D';
-    return 'E';
-};
-
-// POST /api/auth/register - Student Registration
-router.post('/register', async (req, res) => {
-    try {
-        const { name, email, password, phone, batch } = req.body;
-
-        // Basic validation
-        if (!name || !email || !password || !phone || !batch) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'All fields are required' 
-            });
-        }
-
-        // Email validation
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailRegex.test(email)) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Please provide a valid email address' 
-            });
-        }
-
-        // Password validation
-        if (password.length < 6) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Password must be at least 6 characters long' 
-            });
-        }
-
-        // Check if user already exists
-        const existingUser = await Signup.findOne({ email: email.toLowerCase() });
-        if (existingUser) {
-            return res.status(409).json({ 
-                success: false,
-                message: 'Student with this email already exists' 
-            });
-        }
-
-        console.log('🔐 Hashing password for registration...');
-        
-        // Hash password with detailed logging
-        const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
-        
-        console.log('✅ Password hashed successfully');
-        console.log('Original password length:', password.length);
-        console.log('Hashed password length:', hashedPassword.length);
-        console.log('Hash starts with:', hashedPassword.substring(0, 10) + '...');
-
-        // Create new student
-        const newStudent = await Signup.create({ 
-            name, 
-            email: email.toLowerCase(), // Store email in lowercase
-            password: hashedPassword, 
-            phone, 
-            batch 
-        });
-
-        // Create student course data with default values
-        const exitScore = generateRandomExitScore();
-        const newStudentCourseData = await studentCourseData.create({
-            s_id: email.toLowerCase(),
-            s_name: name,
-            s_course: batch,
-            s_startdate: '15th March 2024',
-            s_mentor: 'Mridula',
-            s_grade: calculateGrade(exitScore),
-            s_exitscore: exitScore
-        });
-
-        // Generate JWT token
-        const token = jwt.sign(
-            { 
-                email: newStudent.email, 
-                name: newStudent.name, 
-                id: newStudent._id 
-            }, 
-            JWT_SECRET, 
-            { expiresIn: '24h' }
-        );
-
-        // Remove password from response
-        const { password: _, ...studentResponse } = newStudent.toObject();
-
-        console.log('✅ Student registered successfully:', email.toLowerCase());
-
-        res.status(201).json({ 
-            success: true,
-            message: 'Student registered successfully!', 
-            data: {
-                student: studentResponse,
-                courseData: newStudentCourseData
-            },
-            token 
-        });
-    } catch (error) {
-        console.error('❌ Registration error:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error during registration',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
+const limit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 25,
+  skipSuccessfulRequests: true,
+  message: { message: 'Too many attempts. Please try again later.' },
+});
+const recoveryLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 6,
+  message: { message: 'Please wait before requesting another link.' },
 });
 
-// POST /api/auth/login - Student Login
-router.post('/login', async (req, res) => {
-    try {
-        let { email, password } = req.body;
+const profile = ({ name, email, phone, batch, role, lastSeenUpdates }) => ({
+  name,
+  email,
+  phone,
+  batch,
+  role,
+  lastSeenUpdates,
+});
+const digest = (token) => crypto.createHash('sha256').update(token).digest('hex');
+function password(value) {
+  check(
+    typeof value === 'string' && value.length >= 10 && Buffer.byteLength(value) <= 72,
+    'Use at least 10 characters and at most 72 bytes for your password.'
+  );
+  return value;
+}
 
-        console.log('🔐 Login attempt for:', email);
+async function register(req, res, teacherRequest) {
+  const address = email(req.body.email);
+  const name = field(req.body.name, 'name', 80);
+  const batch = teacherRequest ? undefined : field(req.body.batch, 'course or batch');
+  const number = phone(req.body.phone);
+  check(req.body.accepted === true, 'Accept the terms before registering.');
+  check(!(await Signup.exists({ email: address })), 'Email already registered. Sign in instead.', 409);
+  check(
+    !(await Course.exists({ s_id: address })),
+    'Contact student support to restore your existing account.',
+    409
+  );
+  const hash = await bcrypt.hash(password(req.body.password), 12);
+  const account = await Signup.create({
+    name,
+    email: address,
+    phone: number,
+    password: hash,
+    batch,
+    role: teacherRequest ? 'applicant' : 'student',
+  });
+  if (teacherRequest) {
+    return res.status(201).json({
+      message:
+        'Teacher access requested. An administrator must verify your account before you can sign in.',
+    });
+  }
+  try {
+    await Course.create({ s_id: address, s_name: name, s_course: batch });
+  } catch (error) {
+    await Signup.deleteOne({ _id: account._id });
+    throw error;
+  }
+  startSession(account, res);
+  res.status(201).json(profile(account));
+}
+router.post('/register', limit, (req, res) => register(req, res, false));
+router.post('/teacher-request', limit, (req, res) => register(req, res, true));
 
-        // Basic validation
-        if (!email || !password) {
-            console.log('❌ Missing email or password');
-            return res.status(400).json({ 
-                success: false,
-                message: 'Email and password are required' 
-            });
-        }
-
-        // Normalize email
-        email = email.toLowerCase().trim();
-        
-        console.log('🔍 Looking for user with email:', email);
-
-        // Find user - with detailed logging
-        const user = await Signup.findOne({ email });
-        
-        if (!user) {
-            console.log('❌ User not found in database');
-            // Check if there are any users in the database for debugging
-            const userCount = await Signup.countDocuments();
-            console.log('📊 Total users in database:', userCount);
-            
-            if (userCount > 0) {
-                // Show first few characters of existing emails for debugging
-                const existingUsers = await Signup.find({}, { email: 1 }).limit(5);
-                console.log('📧 Existing emails in database:', 
-                    existingUsers.map(u => u.email.substring(0, 5) + '...'));
-            }
-            
-            return res.status(401).json({ 
-                success: false,
-                message: "Invalid email or password" 
-            });
-        }
-
-        console.log('✅ User found in database');
-        console.log('📧 Stored email:', user.email);
-        console.log('🔒 Password hash in DB starts with:', user.password.substring(0, 10) + '...');
-        console.log('🔑 Provided password length:', password.length);
-
-        // Compare password with detailed logging
-        console.log('🔐 Comparing passwords...');
-        
-        const isPasswordValid = await bcrypt.compare(password, user.password);
-        
-        console.log('🔍 Password comparison result:', isPasswordValid);
-
-        if (!isPasswordValid) {
-            console.log('❌ Password comparison failed');
-            
-            // Additional debugging - check if password might be stored as plaintext
-            const isPlaintextMatch = password === user.password;
-            console.log('🔍 Plaintext comparison (should be false):', isPlaintextMatch);
-            
-            return res.status(401).json({ 
-                success: false,
-                message: "Invalid email or password" 
-            });
-        }
-
-        console.log('✅ Password validation successful');
-
-        // Generate JWT token
-        const token = jwt.sign(
-            { 
-                email: user.email, 
-                name: user.name, 
-                id: user._id 
-            }, 
-            JWT_SECRET, 
-            { expiresIn: '24h' }
-        );
-
-        // Remove password from response
-        const { password: _, ...userResponse } = user.toObject();
-
-        console.log('✅ Login successful for:', user.email);
-
-        res.status(200).json({ 
-            success: true,
-            message: "Login successful", 
-            data: {
-                user: userResponse
-            },
-            token 
-        });
-    } catch (error) {
-        console.error('❌ Login error:', error);
-        res.status(500).json({ 
-            success: false,
-            message: "Server error during login",
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
+router.post('/login', limit, async (req, res) => {
+  const user = await Signup.findOne({ email: email(req.body.email) }).select('+password');
+  check(
+    typeof req.body.password === 'string' &&
+      user &&
+      (await bcrypt.compare(req.body.password, user.password)),
+    'Incorrect email or password.',
+    401
+  );
+  check(user.role !== 'applicant', 'Teacher access requires administrator approval.', 403);
+  startSession(user, res);
+  res.json(profile(user));
 });
 
-// GET /api/auth/verify-token - Verify JWT Token
-router.get('/verify-token', authenticateToken, async (req, res) => {
-    try {
-        const user = await Signup.findOne({ email: req.user.email }).select('-password');
-        if (!user) {
-            return res.status(404).json({ 
-                success: false,
-                message: 'User not found' 
-            });
-        }
-
-        res.status(200).json({ 
-            success: true,
-            message: 'Token is valid',
-            data: {
-                user: user
-            }
-        });
-    } catch (error) {
-        console.error('Token verification error:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error during token verification',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
+router.get(
+  '/session',
+  (req, res, next) => {
+    if (!req.cookies.ictak_session) return res.json(null);
+    return authenticateToken(req, res, next);
+  },
+  (req, res) => res.json(profile(req.user))
+);
+router.get('/me', authenticateToken, (req, res) => res.json(profile(req.user)));
+router.post('/logout', (req, res) => {
+  clearSession(res);
+  res.sendStatus(204);
+});
+router.patch('/me', authenticateToken, async (req, res) => {
+  req.user.name = field(req.body.name, 'name', 80);
+  req.user.phone = phone(req.body.phone);
+  await req.user.save();
+  await Course.updateOne({ s_id: req.user.email }, { s_name: req.user.name });
+  res.json(profile(req.user));
 });
 
-// POST /api/auth/debug-login - Debug endpoint (remove in production)
-router.post('/debug-login', async (req, res) => {
-    try {
-        const { email } = req.body;
-        
-        if (!email) {
-            return res.status(400).json({ message: 'Email required for debugging' });
-        }
-
-        const user = await Signup.findOne({ email: email.toLowerCase() });
-        
-        if (!user) {
-            return res.status(404).json({ message: 'User not found' });
-        }
-
-        res.status(200).json({
-            message: 'Debug info',
-            data: {
-                email: user.email,
-                name: user.name,
-                hasPassword: !!user.password,
-                passwordLength: user.password ? user.password.length : 0,
-                passwordStart: user.password ? user.password.substring(0, 10) + '...' : null,
-                isBcryptHash: user.password ? user.password.startsWith('$2') : false
-            }
-        });
-    } catch (error) {
-        console.error('Debug error:', error);
-        res.status(500).json({ message: 'Debug error', error: error.message });
+router.post('/forgot-password', recoveryLimit, async (req, res) => {
+  const address = email(req.body.email);
+  check(req.app.locals.sendRecovery, 'Email recovery is unavailable. Contact student support.', 503);
+  const token = crypto.randomBytes(32).toString('hex');
+  const user = await Signup.findOneAndUpdate(
+    { email: address },
+    {
+      resetDigest: digest(token),
+      resetExpires: new Date(Date.now() + 30 * 60000),
     }
+  );
+  if (user) {
+    const url = req.app.locals.origin + '/reset-password#' + token;
+    await req.app.locals.sendRecovery(address, url);
+  }
+  res.json({ message: 'If you have an account, check your email for a link valid for 30 minutes.' });
+});
+
+router.post('/reset-password', limit, async (req, res) => {
+  const token = field(req.body.token, 'recovery link', 64);
+  const hash = await bcrypt.hash(password(req.body.password), 12);
+  const user = await Signup.findOneAndUpdate(
+    {
+      resetDigest: digest(token),
+      resetExpires: { $gt: new Date() },
+    },
+    { $set: { password: hash }, $inc: { sessionVersion: 1 }, $unset: { resetDigest: 1, resetExpires: 1 } }
+  );
+  check(user, 'This link is invalid or expired. Request a new link.');
+  clearSession(res);
+  res.sendStatus(204);
 });
 
 module.exports = router;

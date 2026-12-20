@@ -1,116 +1,153 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom'
+import {
+  ArrowUpRight,
+  BrainCircuit,
+  ChartNoAxesCombined,
+  Cloud,
+  CodeXml,
+  ShieldCheck,
+  Smartphone,
+} from 'lucide-react'
+import { Action, Back, Heading } from './UI'
+import { useSession } from '../services/session'
 
-const Courses = () => {
-  const courses = [
-    {
-      id: 1,
-      title: "Full Stack Development",
-      duration: "6 Months",
-      level: "Beginner to Advanced",
-      description: "Master both frontend and backend technologies including React, Node.js, and databases.",
-      technologies: ["React", "Node.js", "MongoDB", "Express.js"],
-      badge: "Popular"
-    },
-    {
-      id: 2,
-      title: "Data Science & Analytics",
-      duration: "8 Months",
-      level: "Intermediate",
-      description: "Learn Python, machine learning, and data visualization to become a data scientist.",
-      technologies: ["Python", "Machine Learning", "Tableau", "SQL"],
-      badge: "Hot"
-    },
-    {
-      id: 3,
-      title: "Cloud Computing",
-      duration: "4 Months",
-      level: "Intermediate",
-      description: "Get certified in AWS, Azure, and Google Cloud platforms with hands-on experience.",
-      technologies: ["AWS", "Azure", "Google Cloud", "Docker"],
-      badge: "New"
-    },
-    {
-      id: 4,
-      title: "Cybersecurity",
-      duration: "5 Months",
-      level: "Intermediate to Advanced",
-      description: "Comprehensive cybersecurity training covering ethical hacking and security protocols.",
-      technologies: ["Ethical Hacking", "Network Security", "Cryptography", "Penetration Testing"],
-      badge: "High Demand"
-    },
-    {
-      id: 5,
-      title: "Artificial Intelligence",
-      duration: "7 Months",
-      level: "Advanced",
-      description: "Deep dive into AI, machine learning, and neural networks with practical applications.",
-      technologies: ["Python", "TensorFlow", "PyTorch", "Deep Learning"],
-      badge: "Advanced"
-    },
-    {
-      id: 6,
-      title: "Mobile App Development",
-      duration: "5 Months",
-      level: "Intermediate",
-      description: "Build native and cross-platform mobile applications for iOS and Android.",
-      technologies: ["React Native", "Flutter", "Swift", "Kotlin"],
-      badge: "Trending"
-    }
-  ];
+export const courses = [
+  [
+    'fullstack',
+    'Full Stack Development',
+    6,
+    'Beginner to advanced',
+    CodeXml,
+    'Build and deploy a full web application, from the interface to the database.',
+    'React, Node.js, MongoDB and Express',
+  ],
+  [
+    'datascience',
+    'Data Science & Analytics',
+    8,
+    'Intermediate',
+    ChartNoAxesCombined,
+    'Analyse real datasets and turn findings into decisions with visual reports.',
+    'Python, SQL, Tableau and machine learning',
+  ],
+  [
+    'cloud',
+    'Cloud Computing',
+    4,
+    'Intermediate',
+    Cloud,
+    'Deploy reliable services and learn to manage cloud infrastructure.',
+    'AWS, Azure, Google Cloud and Docker',
+  ],
+  [
+    'cybersecurity',
+    'Cybersecurity',
+    5,
+    'Intermediate to advanced',
+    ShieldCheck,
+    'Protect networks and applications and practise responding to security incidents.',
+    'Network security, secure development and risk assessment',
+  ],
+  [
+    'ai',
+    'Artificial Intelligence',
+    7,
+    'Advanced',
+    BrainCircuit,
+    'Train, evaluate and apply machine learning models in a practical project.',
+    'Python, TensorFlow, PyTorch and deep learning',
+  ],
+  [
+    'mobile',
+    'Mobile App Development',
+    5,
+    'Intermediate',
+    Smartphone,
+    'Design accessible mobile interfaces and build an app for Android and iOS.',
+    'React Native, Flutter, Swift and Kotlin',
+  ],
+].map(([id, name, months, level, Icon, description, topics]) => ({
+  id,
+  name,
+  months,
+  level,
+  Icon,
+  description,
+  topics,
+}))
 
+export function Catalogue({ featured = false }) {
   return (
-    <div className="page-container">
-      <div className="page-header">
-        <h1>Our Courses</h1>
-        <p>Choose from our comprehensive range of technology programs designed for the future</p>
-      </div>
-      
-      <div className="container">
-        <section className="content-section">
-          <div className="grid grid-auto gap-4">
-            {courses.map(course => (
-              <div key={course.id} className="course-card card">
-                <div className="course-badge-container">
-                  <span className="course-badge">{course.badge}</span>
-                </div>
-                <h3>{course.title}</h3>
-                <p>{course.description}</p>
-                <div className="course-meta">
-                  <span className="course-duration">{course.duration}</span>
-                  <span className="course-level">{course.level}</span>
-                </div>
-                <div className="course-technologies">
-                  {course.technologies.map((tech, index) => (
-                    <span key={index} className="tech-tag">{tech}</span>
-                  ))}
-                </div>
-                <Link to="/signup" className="btn btn-primary">Enroll Now</Link>
-              </div>
-            ))}
-          </div>
-        </section>
+    <div className="grid">
+      {courses
+        .slice(0, featured ? 3 : courses.length)
+        .map(({ id, name, Icon, months, level, description }) => (
+          <Link className="course-card panel" to={'/programs/' + id} key={id}>
+            <div className="between">
+              <span className="mark">
+                <Icon />
+              </span>
+              <ArrowUpRight />
+            </div>
+            <h3>{name}</h3>
+            <p>{description}</p>
+            <div className="course-meta">
+              {months} months <span>·</span> {level}
+            </div>
+          </Link>
+        ))}
+    </div>
+  )
+}
 
-        <section className="content-section">
-          <h2>Learning Methodology</h2>
-          <div className="grid grid-3 gap-4">
-            <div className="card text-center">
-              <h3>Theory</h3>
-              <p>Comprehensive theoretical foundation covering core concepts and industry best practices.</p>
-            </div>
-            <div className="card text-center">
-              <h3>Practice</h3>
-              <p>Hands-on labs, coding exercises, and real-world projects to reinforce learning.</p>
-            </div>
-            <div className="card text-center">
-              <h3>Portfolio</h3>
-              <p>Build a professional portfolio showcasing your skills to potential employers.</p>
-            </div>
-          </div>
-        </section>
+export function Courses() {
+  return (
+    <div className="wrap section">
+      <Heading title="Explore courses" label="Programmes">
+        Choose a subject to see the skills you’ll practise and how to register.
+      </Heading>
+      <Catalogue />
+    </div>
+  )
+}
+export function Programme() {
+  const { slug } = useParams()
+  const { user } = useSession()
+  const course = courses.find((c) => c.id === slug)
+  if (!course) return <NotFound />
+  return (
+    <div className="narrow section">
+      <Back to="/courses">All courses</Back>
+      <div className="panel stack">
+        <span className="mark">
+          <course.Icon />
+        </span>
+        <h1>{course.name}</h1>
+        <p>{course.description}</p>
+        <div className="course-meta">
+          {course.months} months · {course.level}
+        </div>
+        <h2>What you’ll learn</h2>
+        <p>{course.topics}</p>
+        <p>
+          Confirm the next intake and prerequisites with the admissions team. Registration requests are
+          reviewed before projects become available.
+        </p>
+        <div className="row">
+          {!user && <Action to={'/signup?course=' + slug}>Register for this course</Action>}
+          <Link to="/contact">Ask about this course</Link>
+        </div>
       </div>
     </div>
-  );
-};
-
-export default Courses;
+  )
+}
+export function NotFound() {
+  return (
+    <div className="narrow section">
+      <Heading label="404" title="Page unavailable">
+        Check the address or return to the portal.
+      </Heading>
+      <Action to="/">Return home</Action>
+    </div>
+  )
+}

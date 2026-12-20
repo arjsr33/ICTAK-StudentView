@@ -1,0 +1,43 @@
+name: Verify student portal
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            Backend_ICT/package-lock.json
+            Frontend_ICT/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci --prefix Backend_ICT
+          npm ci --prefix Frontend_ICT
+      - name: API checks
+        working-directory: Backend_ICT
+        run: |
+          npm test
+          npm audit --omit=dev --audit-level=high
+      - name: Frontend checks
+        working-directory: Frontend_ICT
+        run: |
+          npm run lint
+          npm test
+          npm run build
+          npm audit --omit=dev --audit-level=high
+          npx playwright install --with-deps chromium
+          npm run test:e2e

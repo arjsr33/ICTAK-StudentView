@@ -1,190 +1,69 @@
-const express = require('express');
-const authenticateToken = require('../middleware/authenticateToken');
-const router = express.Router();
+const router = require('express').Router();
+const Assignment = require('../model/studentsWithProjectData');
+const Available = require('../model/availableProjectData');
+const Course = require('../model/studentCourseData');
+const { check, field } = require('../lib/validation');
+const { courseView, getCourse, assignmentFor, getProject, records } = require('../lib/academics');
+const { uploadMB } = require('../lib/uploads');
 
-const studentCourseData = require('../model/studentCourseData');
-const studentsWithProjectData = require('../model/studentsWithProjectData');
-
-// GET /api/students/course/:studentId - Get Student Course Information
-router.get('/course/:studentId', authenticateToken, async (req, res) => {
-    try {
-        const { studentId } = req.params;
-        
-        if (!studentId) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Student ID is required' 
-            });
-        }
-
-        const studentCourse = await studentCourseData.findOne({ s_id: studentId });
-        
-        if (!studentCourse) {
-            return res.status(404).json({ 
-                success: false,
-                message: 'Student course information not found' 
-            });
-        }
-
-        res.status(200).json({
-            success: true,
-            message: 'Student course information retrieved successfully',
-            data: studentCourse
-        });
-    } catch (error) {
-        console.error('Error fetching student course:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error while fetching student course information',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
+router.get('/me', async (req, res) => {
+  const { email } = req.user;
+  const [student, assignment] = await Promise.all([getCourse(email), assignmentFor(email)]);
+  const [projects, history] = await Promise.all([
+    assignment ? [] : Available.find({ course: student.s_course }).lean(),
+    records(email, assignment),
+  ]);
+  res.json({ student: courseView(student), assignment, projects, ...history, uploadMB });
 });
 
-// GET /api/students/projects/:studentId - Get Student's Project Assignments
-router.get('/projects/:studentId', authenticateToken, async (req, res) => {
-    try {
-        const { studentId } = req.params;
-        
-        if (!studentId) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Student ID is required' 
-            });
-        }
-
-        const studentProjects = await studentsWithProjectData.find({ sp_id: studentId });
-        
-        res.status(200).json({
-            success: true,
-            message: 'Student projects retrieved successfully',
-            data: studentProjects
-        });
-    } catch (error) {
-        console.error('Error fetching student projects:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error while fetching student projects',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
+router.post('/select-project', async (req, res) => {
+  const student = await getCourse(req.user.email);
+  check(
+    student.verifiedAt && student.s_exitscore > 50,
+    'A verified exit score above 50 is required.',
+    403
+  );
+  const pid = field(req.body.project, 'project');
+  const project = await Available.findOne({ id: pid, course: student.s_course });
+  check(project, 'This project is unavailable for your course.', 404);
+  const previous = await Assignment.findOneAndUpdate(
+    { sp_id: student.s_id },
+    { $setOnInsert: { sp_name: req.user.name, p_id: pid, p_name: project.name, start_date: new Date() } },
+    { upsert: true, returnDocument: 'before' }
+  );
+  check(!previous, 'You already have an assigned project.', 409);
+  res.status(201).json({ message: 'Project selected.' });
 });
 
-// POST /api/students/select-project - Assign Project to Student
-router.post('/select-project', authenticateToken, async (req, res) => {
-    try {
-        const { sp_id, sp_name, p_id, p_name, start_date } = req.body;
-
-        // Basic validation
-        if (!sp_id || !sp_name || !p_id || !p_name) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Student ID, name, project ID, and project name are required' 
-            });
-        }
-
-        // Check if student exists and get their course info
-        const studentCourse = await studentCourseData.findOne({ s_id: sp_id });
-        if (!studentCourse) {
-            return res.status(404).json({ 
-                success: false,
-                message: 'Student not found in course database' 
-            });
-        }
-
-        // Check exit score eligibility
-        if (studentCourse.s_exitscore <= 50) {
-            return res.status(400).json({ 
-                success: false,
-                message: "Cannot select project: Exit score must be above 50" 
-            });
-        }
-
-        // Check if student already has a project
-        const existingProject = await studentsWithProjectData.findOne({ sp_id });
-        if (existingProject) {
-            return res.status(409).json({ 
-                success: false,
-                message: 'Student already has a project assigned',
-                data: existingProject
-            });
-        }
-
-        // Create new project assignment
-        const projectAssignment = {
-            sp_id,
-            sp_name,
-            p_id,
-            p_name,
-            start_date: start_date ? new Date(start_date) : new Date()
-        };
-
-        const newAssignment = await studentsWithProjectData.create(projectAssignment);
-
-        res.status(201).json({ 
-            success: true,
-            message: 'Project assigned to student successfully!', 
-            data: newAssignment 
-        });
-    } catch (error) {
-        console.error('Error assigning project:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error while assigning project',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
+router.get('/projects/:id', async (req, res) => {
+  const [course, assignment] = await Promise.all([
+    getCourse(req.user.email),
+    assignmentFor(req.user.email),
+  ]);
+  const selected = assignment?.p_id === req.params.id;
+  check(
+    selected || (await Available.exists({ id: req.params.id, course: course.s_course })),
+    'Project unavailable.',
+    404
+  );
+  const project = await getProject(req.params.id, selected ? undefined : course.s_course);
+  check(project, 'Project unavailable.', 404);
+  res.json({
+    project,
+    selected,
+    eligible: !assignment && !!course.verifiedAt && course.s_exitscore > 50,
+  });
 });
 
-// PUT /api/students/update-project/:studentId - Update Student's Project Assignment
-router.put('/update-project/:studentId', authenticateToken, async (req, res) => {
-    try {
-        const { studentId } = req.params;
-        const { p_id, p_name } = req.body;
-
-        if (!studentId) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Student ID is required' 
-            });
-        }
-
-        if (!p_id) {
-            return res.status(400).json({ 
-                success: false,
-                message: 'Project ID is required' 
-            });
-        }
-
-        const updateData = { p_id };
-        if (p_name) updateData.p_name = p_name;
-
-        const updatedProject = await studentsWithProjectData.findOneAndUpdate(
-            { sp_id: studentId },
-            { $set: updateData },
-            { new: true }
-        );
-
-        if (!updatedProject) {
-            return res.status(404).json({ 
-                success: false,
-                message: 'Student project assignment not found' 
-            });
-        }
-
-        res.status(200).json({ 
-            success: true,
-            message: 'Student project updated successfully!', 
-            data: updatedProject 
-        });
-    } catch (error) {
-        console.error('Error updating student project:', error);
-        res.status(500).json({ 
-            success: false,
-            message: 'Server error while updating student project',
-            error: process.env.NODE_ENV === 'development' ? error.message : undefined
-        });
-    }
+router.get('/certificate', async (req, res) => {
+  const course = await Course.findOne({ s_id: req.user.email }).select('+certificate');
+  check(course?.certificate, 'No certificate has been issued yet.', 404);
+  res.attachment('Chandni-Academy-certificate.pdf').send(course.certificate);
+});
+router.post('/updates/read', async (req, res) => {
+  req.user.lastSeenUpdates = new Date();
+  await req.user.save();
+  res.json({ lastSeenUpdates: req.user.lastSeenUpdates });
 });
 
 module.exports = router;

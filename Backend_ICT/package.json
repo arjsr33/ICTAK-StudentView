@@ -1,24 +1,27 @@
 {
-  "name": "backend_ict",
-  "version": "1.0.0",
-  "main": "app.js",
+  "name": "chandni-academy-api",
+  "private": true,
+  "version": "2.0.0",
+  "engines": {"node": ">=22"},
   "scripts": {
     "start": "node app.js",
-    "dev": "nodemon app.js",
-    "test": "echo \"Error: no test specified\" && exit 1"  },
-  "author": "",
-  "license": "ISC",
-  "description": "",
+    "dev": "node --watch app.js",
+    "test": "node --test test/*.test.js",
+    "seed": "node scripts/seed.js",
+    "indexes": "node scripts/indexes.js",
+    "grant-staff": "node scripts/grant-staff.js"
+  },
   "dependencies": {
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.19.2",
+    "dotenv": "^17.0.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.5.0",
-    "morgan": "^1.10.0",
-    "multer": "^1.4.5-lts.1",
-    "nodemon": "^3.1.4",
-    "path": "^0.12.7"
+    "mongoose": "^9.13.6",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.8"
   }
 }

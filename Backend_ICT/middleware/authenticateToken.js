@@ -1,45 +1,53 @@
 const jwt = require('jsonwebtoken');
-const JWT_SECRET = process.env.JWT_SECRET;
+const Signup = require('../model/Signup');
+const { check } = require('../lib/validation');
 
-// Ensure JWT_SECRET is set
-if (!JWT_SECRET) {
-    console.error('FATAL ERROR: JWT_SECRET is not defined in environment variables');
-    process.exit(1);
+const cookie = 'ictak_session';
+function options() {
+  const cross = process.env.CROSS_SITE === 'true';
+  return {
+    httpOnly: true,
+    secure: cross || process.env.NODE_ENV === 'production',
+    sameSite: cross ? 'none' : 'lax',
+    path: '/api',
+  };
 }
-
-function authenticateToken(req, res, next) {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-        return res.status(401).json({ 
-            success: false,
-            message: 'Access token required' 
-        });
-    }
-
-    jwt.verify(token, JWT_SECRET, (err, user) => {
-        if (err) {
-            if (err.name === 'TokenExpiredError') {
-                return res.status(401).json({ 
-                    success: false,
-                    message: 'Token expired' 
-                });
-            }
-            if (err.name === 'JsonWebTokenError') {
-                return res.status(403).json({ 
-                    success: false,
-                    message: 'Invalid token' 
-                });
-            }
-            return res.status(403).json({ 
-                success: false,
-                message: 'Token verification failed' 
-            });
-        }
-        req.user = user;
-        next();
-    });
+function startSession(user, res) {
+  const token = jwt.sign({ sub: String(user._id), version: user.sessionVersion }, process.env.JWT_SECRET, {
+    expiresIn: '12h',
+    algorithm: 'HS256',
+  });
+  res.cookie(cookie, token, { ...options(), maxAge: 43200000 });
 }
-
-module.exports = authenticateToken;
+function clearSession(res) {
+  res.clearCookie(cookie, options());
+}
+async function authenticateToken(req, res, next) {
+  let payload;
+  try {
+    payload = jwt.verify(req.cookies[cookie], process.env.JWT_SECRET, { algorithms: ['HS256'] });
+  } catch {
+    return res.status(401).json({ message: 'Please sign in to continue.' });
+  }
+  const user = await Signup.findById(payload.sub);
+  check(
+    user && ['student', 'teacher', 'staff'].includes(user.role) && user.sessionVersion === payload.version,
+    'Please sign in again.',
+    401
+  );
+  req.user = user;
+  next();
+}
+function reviewerOnly(req, res, next) {
+  check(['teacher', 'staff'].includes(req.user.role), 'Teacher or admin access required.', 403);
+  next();
+}
+function studentOnly(req, res, next) {
+  check(req.user.role === 'student', 'Student access required.', 403);
+  next();
+}
+function staffOnly(req, res, next) {
+  check(req.user.role === 'staff', 'Staff access required.', 403);
+  next();
+}
+module.exports = { authenticateToken, reviewerOnly, studentOnly, staffOnly, startSession, clearSession };

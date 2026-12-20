@@ -1,534 +1,274 @@
-import React, { useEffect, useState } from 'react';
-import WeeklySubmission from './WeeklySubmission';
-import FinalProjectSubmission from './FinalProjectSubmission';
-import { useLocation, useNavigate } from 'react-router-dom';
-import VivaVoce from './VivaVoce';
-import DiscussionForum from './DiscussionForum';
-import References from './References';
-import Grades from './Grades';
-import ProjectOverview from './ProjectOverview';
-import api from '../services/api';
+import { Link, NavLink, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Download, MessageSquareText } from 'lucide-react'
+import { useSession, useResource } from '../services/session'
+import { api } from '../services/api'
+import { time, status } from '../services/academic'
+import { Back, Field, FileLink, Form, Notice, External, Resource, Status } from './UI'
+import { ProjectText, Progress, NextTask, TaskList } from './StudentDashboard'
+import DiscussionForum from './DiscussionForum'
 
-const ProjectDashboard = () => {
-  const [isConditionMet, setIsConditionMet] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('overview');
-  
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { s_id } = location.state || {};
-  
-  const [student, setStudent] = useState({
-    sp_id: '',
-    sp_name: '',
-    p_id: '',
-    p_name: '',
-    start_date: ''
-  });
+const tabs = [
+  ['overview', '/projectOverview/current', 'Overview'],
+  ['submissions', '/ProjectDashboard', 'Submissions'],
+  ['grades', '/grades', 'Grades'],
+  ['resources', '/references', 'Resources'],
+  ['discussion', '/discussion', 'Discussion'],
+]
 
-  useEffect(() => {
-    const fetchStudentData = async () => {
-      try {
-        if (!api.utils.isAuthenticated()) {
-          alert('Session expired. Please log in again.');
-          navigate('/login');
-          return;
-        }
-
-        if (!s_id) {
-          setError('No student ID provided. Please log in again.');
-          setLoading(false);
-          return;
-        }
-
-        console.log('Fetching student project data for:', s_id);
-        const res = await api.student.getStudentsWithProjects(s_id);
-        console.log('Student data fetched:', res);
-
-        if (res && res.length > 0) {
-          const studentData = res[0];
-          setStudent({
-            sp_id: studentData.sp_id,
-            sp_name: studentData.sp_name,
-            p_id: studentData.p_id,
-            p_name: studentData.p_name,
-            start_date: studentData.start_date
-          });
-          console.log('Student state updated:', studentData);
-        } else {
-          setError('No project assigned to this student. Please contact your mentor.');
-        }
-      } catch (error) {
-        console.error('Error fetching student data:', error);
-        const errorMessage = api.utils.handleError(error);
-        setError(errorMessage);
-        
-        if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-          api.utils.removeToken();
-          navigate('/login');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchStudentData();
-  }, [s_id, navigate]);
-
-  useEffect(() => {
-    if (student.start_date) {
-      const start_date = new Date(student.start_date);
-      const current_date = new Date();
-      
-      const week4_date = new Date(start_date);
-      week4_date.setDate(week4_date.getDate() + 28);
-
-      console.log(`Start date: ${start_date}`);
-      console.log(`Current date: ${current_date}`);
-      console.log(`Week 4 date: ${week4_date}`);
-      console.log(`Condition met: ${current_date >= week4_date}`);
-
-      setIsConditionMet(current_date >= week4_date);
-    }
-  }, [student.start_date]);
-
-  const menuItems = [
-    { 
-      id: 'overview', 
-      label: 'PROJECT OVERVIEW', 
-      icon: '📋', 
-      enabled: true,
-      component: ProjectOverview,
-      props: { p_id: student.p_id }
-    },
-    { 
-      id: 'references', 
-      label: 'REFERENCE MATERIALS', 
-      icon: '📚', 
-      enabled: true,
-      component: References,
-      props: { p_id: student.p_id }
-    },
-    { 
-      id: 'weekly', 
-      label: 'WEEKLY SUBMISSION', 
-      icon: '📝', 
-      enabled: true,
-      component: WeeklySubmission,
-      props: { s_id: s_id }
-    },
-    { 
-      id: 'discussion', 
-      label: 'DISCUSSION FORUM', 
-      icon: '💬', 
-      enabled: true,
-      component: DiscussionForum,
-      props: { s_id: s_id }
-    },
-    { 
-      id: 'grades', 
-      label: 'MY GRADES', 
-      icon: '📊', 
-      enabled: true,
-      component: Grades,
-      props: {}
-    },
-    { 
-      id: 'final', 
-      label: 'FINAL PROJECT SUBMISSION', 
-      icon: '🎯', 
-      enabled: isConditionMet,
-      component: FinalProjectSubmission,
-      props: { s_id: s_id }
-    },
-    { 
-      id: 'viva', 
-      label: 'VIVA VOCE', 
-      icon: '🎤', 
-      enabled: isConditionMet,
-      component: VivaVoce,
-      props: {}
-    }
-  ];
-
-  const renderActiveComponent = () => {
-    const activeMenuItem = menuItems.find(item => item.id === activeTab);
-    if (!activeMenuItem) {
-      return <div style={styles.errorMessage}>Component not found</div>;
-    }
-
-    const Component = activeMenuItem.component;
-    const props = activeMenuItem.props;
-
-    return <Component {...props} />;
-  };
-
-  if (loading) {
-    return (
-      <div style={styles.dashboardContainer}>
-        <div style={styles.loadingContainer}>
-          <div style={styles.loadingSpinner}></div>
-          <h3 style={styles.loadingText}>Loading project dashboard...</h3>
-          <p style={styles.loadingSubtext}>Please wait while we fetch your project data</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div style={styles.dashboardContainer}>
-        <div style={styles.errorContainer}>
-          <div style={styles.errorIcon}>⚠️</div>
-          <h3 style={styles.errorTitle}>Dashboard Error</h3>
-          <p style={styles.errorMessage}>{error}</p>
-          <div style={styles.errorActions}>
-            <button 
-              style={styles.retryButton} 
-              onClick={() => window.location.reload()}
-            >
-              Try Again
-            </button>
-            <button 
-              style={styles.backButton} 
-              onClick={() => navigate('/StudentDashboard', { state: { s_id: s_id } })}
-            >
-              Back to Dashboard
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
+export function Receipt({ entry, staff = false }) {
   return (
-    <div style={styles.dashboardContainer}>
-      {/* Header */}
-      <div style={styles.header}>
-        <h1 style={styles.title}>PROJECT DASHBOARD</h1>
-        <div style={styles.studentInfo}>
-          <h3 style={styles.welcomeText}>
-            Welcome, <strong>{student.sp_name || 'Student'}</strong>
-          </h3>
-          {student.p_name && (
-            <p style={styles.projectInfo}>
-              Project: <strong>{student.p_name}</strong>
-            </p>
-          )}
-          {student.start_date && (
-            <p style={styles.dateInfo}>
-              Started: <strong>{new Date(student.start_date).toLocaleDateString()}</strong>
-            </p>
-          )}
-        </div>
+    <article className="receipt stack">
+      <div className="between">
+        <h3>{entry.legacy ? 'Historical submission' : 'Submission receipt'}</h3>
+        <Status>{entry.marks != null ? 'Graded' : entry.legacy ? 'Historical' : 'In review'}</Status>
       </div>
-
-      {/* Main Content */}
-      <div style={styles.mainContent}>
-        {/* Sidebar Navigation */}
-        <div style={styles.sidebar}>
-          <nav style={styles.navigation}>
-            {menuItems.map((item, index) => (
-              <React.Fragment key={item.id}>
-                <button
-                  style={{
-                    ...styles.navButton,
-                    ...(activeTab === item.id ? styles.navButtonActive : {}),
-                    ...(item.enabled ? {} : styles.navButtonDisabled)
-                  }}
-                  onClick={() => item.enabled && setActiveTab(item.id)}
-                  disabled={!item.enabled}
-                >
-                  <span style={styles.navIcon}>{item.icon}</span>
-                  <span style={styles.navText}>{item.label}</span>
-                  {!item.enabled && (
-                    <span style={styles.disabledBadge}>
-                      {isConditionMet ? 'Soon' : 'After 4 weeks'}
-                    </span>
-                  )}
-                </button>
-                {index < menuItems.length - 1 && <div style={styles.divider}></div>}
-              </React.Fragment>
-            ))}
-          </nav>
+      <small>
+        {time(entry.createdAt)} · Reference {entry._id}
+      </small>
+      {entry.filename &&
+        (entry.legacy ? (
+          <Notice>{entry.filename} · Original attachment unavailable. Contact your mentor.</Notice>
+        ) : (
+          <FileLink path={'/submissions/' + entry._id + '/file'}>
+            {entry.filename} ({Math.ceil(entry.bytes / 1024)} KB)
+          </FileLink>
+        ))}
+      {entry.links
+        ?.split(/\s+/)
+        .filter(Boolean)
+        .map((url, i) => (
+          <External href={url} key={i} />
+        ))}
+      {entry.comments && <p className="preserve">{entry.comments}</p>}
+      {(entry.marks != null || entry.feedback) && (
+        <div className="review">
+          <strong>{entry.marks != null ? entry.marks + ' / 100' : 'Mentor feedback'}</strong>
+          <p className="preserve">{entry.feedback}</p>
+          {entry.reviewedAt && <small>Reviewed {time(entry.reviewedAt)}</small>}
         </div>
+      )}
+      {!staff && entry.legacy && <small>Submit a new revision to add an accessible file.</small>}
+    </article>
+  )
+}
 
-        {/* Content Area */}
-        <div style={styles.contentArea}>
-          <div style={styles.contentWrapper}>
-            {renderActiveComponent()}
-          </div>
-        </div>
+function Task({ task, data, project }) {
+  const { portal } = useSession()
+  const entries = data.work.filter((entry) => entry.task === task.key)
+  const format =
+    task.key === 'final'
+      ? project?.finalReportFormat
+      : task.key === 'viva'
+        ? project?.vivaVoceFormat
+        : project?.weeklySubmissionFormat
+  async function submit(form) {
+    const file = form.get('files')
+    if (!file?.name) form.delete('files')
+    if (file?.size > data.uploadMB * 1024 * 1024) throw new Error('Choose a smaller file.')
+    if (!form.has('files') && !form.get('links').trim())
+      throw new Error('Add a file or a link to your work.')
+    await api('/submissions/' + task.key, 'POST', form)
+    portal.reload()
+  }
+  return (
+    <div className="stack">
+      <div className="between">
+        <h2>{task.title}</h2>
+        <Status>{status(task, entries[0])}</Status>
       </div>
+      <p>Due {time(task.dueAt)}</p>
+      <p>{format || 'Include a link or file with a short description of your work.'}</p>
+      {task.key === 'viva' && (
+        <details>
+          <summary>Viva guidelines</summary>
+          <ol>
+            <li>Introduce the project and your role.</li>
+            <li>Explain your approach, results and challenges.</li>
+            <li>Demonstrate the main workflow and discuss next steps.</li>
+            <li>Prepare for questions from the reviewers.</li>
+          </ol>
+        </details>
+      )}
+      {entries.length > 0 && (
+        <div className="stack">
+          <h3>Submission history</h3>
+          {entries.map((item) => (
+            <Receipt key={item._id} entry={item} />
+          ))}
+        </div>
+      )}
+      {task.locked ? (
+        <Notice>
+          Opens {time(task.opensAt)}
+          {task.key === 'viva' && ' after you submit the final report'}.
+        </Notice>
+      ) : (
+        <Form submit={submit} label={entries.length ? 'Submit new revision' : 'Submit work'}>
+          <Field
+            type="textarea"
+            name="links"
+            label="Project links"
+            rows={2}
+            maxLength={3000}
+            help="Use one full web address per line."
+          />
+          <Field
+            type="file"
+            label="Attachment"
+            name="files"
+            accept=".pdf,.doc,.docx,.zip,.rar"
+            help={'PDF, DOC, DOCX, ZIP or RAR · Up to ' + data.uploadMB + ' MB'}
+          />
+          <Field type="textarea" label="Description (optional)" name="comments" maxLength={3000} />
+          {entries.length > 0 && (
+            <small>Previous versions and their feedback will stay in your history.</small>
+          )}
+        </Form>
+      )}
     </div>
-  );
-};
+  )
+}
 
-const styles = {
-  dashboardContainer: {
-    minHeight: '100vh',
-    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-    paddingTop: '90px',
-    fontFamily: 'Inter, system-ui, sans-serif',
-  },
-  
-  loadingContainer: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: '60vh',
-    color: 'white',
-    textAlign: 'center',
-    padding: '2rem',
-  },
-  
-  loadingSpinner: {
-    width: '60px',
-    height: '60px',
-    border: '4px solid rgba(255, 255, 255, 0.3)',
-    borderTop: '4px solid white',
-    borderRadius: '50%',
-    animation: 'spin 1s linear infinite',
-    marginBottom: '1rem',
-  },
-  
-  loadingText: {
-    color: 'white',
-    marginBottom: '0.5rem',
-  },
-  
-  loadingSubtext: {
-    color: 'rgba(255, 255, 255, 0.8)',
-    fontSize: '1rem',
-  },
-  
-  errorContainer: {
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: '60vh',
-    color: 'white',
-    textAlign: 'center',
-    padding: '2rem',
-  },
-  
-  errorIcon: {
-    fontSize: '4rem',
-    marginBottom: '1rem',
-  },
-  
-  errorTitle: {
-    marginBottom: '1rem',
-    color: '#ff6b6b',
-  },
-  
-  errorMessage: {
-    marginBottom: '2rem',
-    maxWidth: '500px',
-    background: 'rgba(255, 107, 107, 0.1)',
-    padding: '1rem',
-    borderRadius: '8px',
-    border: '1px solid rgba(255, 107, 107, 0.3)',
-  },
-  
-  errorActions: {
-    display: 'flex',
-    gap: '1rem',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-  },
-  
-  retryButton: {
-    padding: '0.75rem 2rem',
-    backgroundColor: '#ff6b6b',
-    color: 'white',
-    border: 'none',
-    borderRadius: '8px',
-    cursor: 'pointer',
-    fontSize: '1rem',
-    fontWeight: '600',
-    transition: 'all 0.3s ease',
-  },
-  
-  backButton: {
-    padding: '0.75rem 2rem',
-    backgroundColor: 'transparent',
-    color: 'white',
-    border: '2px solid white',
-    borderRadius: '8px',
-    cursor: 'pointer',
-    fontSize: '1rem',
-    fontWeight: '600',
-    transition: 'all 0.3s ease',
-  },
-  
-  header: {
-    background: 'rgba(255, 255, 255, 0.95)',
-    backdropFilter: 'blur(10px)',
-    padding: '2rem',
-    marginBottom: '2rem',
-    borderRadius: '16px',
-    margin: '0 2rem 2rem',
-    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)',
-  },
-  
-  title: {
-    textAlign: 'center',
-    color: '#2D3748',
-    fontSize: '2.5rem',
-    fontWeight: '800',
-    marginBottom: '1rem',
-    background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent',
-    backgroundClip: 'text',
-  },
-  
-  studentInfo: {
-    textAlign: 'center',
-  },
-  
-  welcomeText: {
-    color: '#4A5568',
-    marginBottom: '0.5rem',
-    fontSize: '1.3rem',
-  },
-  
-  projectInfo: {
-    color: '#718096',
-    marginBottom: '0.5rem',
-    fontSize: '1.1rem',
-  },
-  
-  dateInfo: {
-    color: '#718096',
-    fontSize: '1rem',
-  },
-  
-  mainContent: {
-    display: 'flex',
-    gap: '2rem',
-    padding: '0 2rem 2rem',
-    minHeight: 'calc(100vh - 300px)',
-  },
-  
-  sidebar: {
-    width: '320px',
-    flexShrink: 0,
-  },
-  
-  navigation: {
-    background: 'rgba(255, 255, 255, 0.95)',
-    backdropFilter: 'blur(10px)',
-    borderRadius: '16px',
-    padding: '1rem',
-    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)',
-  },
-  
-  navButton: {
-    width: '100%',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '1rem',
-    padding: '1rem',
-    background: 'transparent',
-    border: 'none',
-    borderRadius: '12px',
-    cursor: 'pointer',
-    transition: 'all 0.3s ease',
-    fontSize: '0.9rem',
-    fontWeight: '600',
-    color: '#4A5568',
-    textAlign: 'left',
-    position: 'relative',
-  },
-  
-  navButtonActive: {
-    background: '#667eea',
-    color: 'white',
-    transform: 'translateX(4px)',
-  },
-  
-  navButtonDisabled: {
-    opacity: 0.5,
-    cursor: 'not-allowed',
-    background: '#f7fafc',
-  },
-  
-  navIcon: {
-    fontSize: '1.2rem',
-    width: '24px',
-    textAlign: 'center',
-  },
-  
-  navText: {
-    flex: 1,
-    fontSize: '0.85rem',
-  },
-  
-  disabledBadge: {
-    fontSize: '0.7rem',
-    background: '#fed7d7',
-    color: '#c53030',
-    padding: '0.2rem 0.5rem',
-    borderRadius: '6px',
-    fontWeight: '500',
-  },
-  
-  divider: {
-    height: '1px',
-    background: '#e2e8f0',
-    margin: '0.5rem 0',
-  },
-  
-  contentArea: {
-    flex: 1,
-    background: 'rgba(255, 255, 255, 0.95)',
-    backdropFilter: 'blur(10px)',
-    borderRadius: '16px',
-    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.1)',
-    overflow: 'hidden',
-  },
-  
-  contentWrapper: {
-    padding: '2rem',
-    height: '100%',
-    overflow: 'auto',
-  },
-};
+function Grades({ data }) {
+  return (
+    <div className="stack">
+      <h2>Grades and feedback</h2>
+      {!data.work.length && <p>Your grades will appear here once your mentor reviews your work.</p>}
+      {data.tasks.map((task) => {
+        const items = data.work.filter((item) => item.task === task.key)
+        return items.length ? (
+          <section key={task.key} className="stack">
+            <h3>
+              <Link to={'/submit/' + task.key}>{task.title}</Link>
+            </h3>
+            {items.map((entry) => (
+              <Receipt entry={entry} key={entry._id} />
+            ))}
+          </section>
+        ) : null
+      })}
+    </div>
+  )
+}
+function Materials({ links, project }) {
+  const items = [...(project?.referenceMaterials || []), ...links.map((material) => ({ material }))]
+  return (
+    <div className="stack">
+      <h2>Project resources</h2>
+      {project?.project_url && <External href={project.project_url}>Project brief</External>}
+      {items.map(({ week, material }, i) => (
+        <div key={i}>
+          <h3>{week ? 'Week ' + week : 'Reference ' + (i + 1)}</h3>
+          <External href={material} />
+        </div>
+      ))}
+      {!items.length && !project?.project_url && <p>Your mentor has not added any resources yet.</p>}
+      <Link to="/discussion">
+        <MessageSquareText /> Ask the course group
+      </Link>
+    </div>
+  )
+}
 
-// Add keyframe animation
-const styleSheet = document.createElement('style');
-styleSheet.type = 'text/css';
-styleSheet.innerText = `
-  @keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-  }
-  
-  @media (max-width: 768px) {
-    .dashboard-content {
-      flex-direction: column !important;
-    }
-    
-    .sidebar {
-      width: 100% !important;
-    }
-    
-    .navigation {
-      display: grid !important;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)) !important;
-      gap: 0.5rem !important;
-    }
-    
-    .divider {
-      display: none !important;
-    }
-  }
-`;
-document.head.appendChild(styleSheet);
-
-export default ProjectDashboard;
+export default function ProjectDashboard({ data, tab = 'submissions' }) {
+  const { taskId } = useParams()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const { assignment, student, tasks, work } = data
+  const taskKey =
+    taskId || { '/finalprojectsubmission': 'final', '/viva': 'viva' }[pathname.toLowerCase()]
+  const task = tasks.find((t) => t.key === taskKey)
+  const materials = useResource(
+    task || ['overview', 'resources'].includes(tab) ? '/projects/current' : null
+  )
+  return (
+    <div className="workspace wrap section">
+      <div className="between project-heading">
+        <div>
+          <div className="course-label">{student.course}</div>
+          <h1>{assignment.p_name}</h1>
+          <p className="small">Project mentor · {student.mentor || 'Pending'}</p>
+        </div>
+        <Progress work={work} />
+      </div>
+      <label className="project-choice">
+        <span>Project section</span>
+        <select value={tabs.find(([key]) => key === tab)[1]} onChange={(e) => navigate(e.target.value)}>
+          {tabs.map(([key, url, title]) => (
+            <option key={key} value={url}>
+              {title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <nav aria-label="Project views" className="tabs">
+        {tabs.map(([key, url, title]) => (
+          <NavLink key={key} className={tab === key ? 'selected' : ''} to={url}>
+            {title}
+          </NavLink>
+        ))}
+      </nav>
+      <section className="project-panel">
+        {tab === 'submissions' && !taskKey && (
+          <>
+            <NextTask tasks={tasks} work={work} />
+            <div className="inset">
+              <h2>Weekly submissions</h2>
+              <TaskList tasks={tasks.slice(0, 4)} work={work} />
+              <h2>Final assessment</h2>
+              <TaskList tasks={tasks.slice(4)} work={work} />
+            </div>
+          </>
+        )}
+        {taskKey && (
+          <div className="inset">
+            <Back to="/ProjectDashboard">All submissions</Back>
+            {task ? (
+              <Resource state={materials}>
+                {({ project }) => <Task key={task.key} data={data} task={task} project={project} />}
+              </Resource>
+            ) : (
+              <Notice error>Unknown submission.</Notice>
+            )}
+          </div>
+        )}
+        {tab === 'grades' && (
+          <div className="inset">
+            <Grades data={data} />
+          </div>
+        )}
+        {tab === 'discussion' && (
+          <div className="inset">
+            <DiscussionForum />
+          </div>
+        )}
+        {tab === 'overview' && (
+          <Resource state={materials}>
+            {({ project }) => (
+              <div className="inset stack">
+                <h2>Project overview</h2>
+                <ProjectText project={project} />
+                {project?.project_url && (
+                  <External href={project.project_url}>
+                    <Download />
+                    Open project document
+                  </External>
+                )}
+                <Link to="/references">View reference materials</Link>
+              </div>
+            )}
+          </Resource>
+        )}
+        {tab === 'resources' && (
+          <Resource state={materials}>
+            {(info) => (
+              <div className="inset">
+                <Materials {...info} />
+              </div>
+            )}
+          </Resource>
+        )}
+      </section>
+    </div>
+  )
+}

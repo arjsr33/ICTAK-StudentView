@@ -1,12 +1,22 @@
-const mongoose = require('mongoose')
-const studentCourseSchema = mongoose.Schema({
-    s_id:String,
-    s_name:String,
-    s_course:String,
-    s_startdate:String,
-    s_mentor:String,
-    s_grade:String,
-    s_exitscore:Number,
-})
-const studentCourseData = mongoose.model('studentCourse',studentCourseSchema)
-module.exports = studentCourseData
+const mongoose = require('mongoose');
+
+module.exports = mongoose.model(
+  'studentCourse',
+  new mongoose.Schema(
+    {
+      s_id: { type: String, unique: true, required: true },
+      s_name: String,
+      s_course: String,
+      s_startdate: String,
+      s_mentor: String,
+      teacherId: { type: mongoose.Schema.Types.ObjectId, ref: 'Signup', index: true },
+      s_grade: String,
+      s_exitscore: { type: Number, min: 0, max: 100 },
+      verifiedAt: Date,
+      verifiedBy: String,
+      certificate: { type: Buffer, select: false },
+      certificateDate: Date,
+    },
+    { timestamps: true }
+  )
+);

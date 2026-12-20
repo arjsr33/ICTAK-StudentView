@@ -1,4 +1,11 @@
-# Local configuration and installed packages
+# Local configuration and generated outputs
 .env
 .env.*
+!.env.example
 node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+Backend_ICT/uploads/

@@ -1,12 +1,20 @@
-const mongoose = require('mongoose')
+const mongoose = require('mongoose');
 
-const SignupSchema = new mongoose.Schema({
-    name: String,
-    email: String,
-    password: String,
-    phone: String,
-    batch: String, 
-  });
-
-  const Signup = mongoose.model('Signup', SignupSchema);
-  module.exports = Signup
+module.exports = mongoose.model(
+  'Signup',
+  new mongoose.Schema(
+    {
+      name: String,
+      email: { type: String, required: true, lowercase: true, trim: true, unique: true },
+      password: { type: String, required: true, select: false },
+      phone: String,
+      batch: String,
+      role: { type: String, enum: ['student', 'applicant', 'teacher', 'staff'], default: 'student' },
+      sessionVersion: { type: Number, default: 0 },
+      resetDigest: { type: String, select: false },
+      resetExpires: Date,
+      lastSeenUpdates: Date,
+    },
+    { timestamps: true }
+  )
+);
