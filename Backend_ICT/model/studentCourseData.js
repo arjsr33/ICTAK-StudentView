@@ -5,6 +5,8 @@ module.exports = mongoose.model(
   new mongoose.Schema(
     {
       s_id: { type: String, unique: true, required: true },
+      identityReview: Boolean,
+      legacyHistory: Boolean,
       s_name: String,
       s_course: String,
       s_startdate: String,

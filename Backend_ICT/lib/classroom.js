@@ -8,7 +8,7 @@ const { courseView, timetable } = require('./academics');
 
 // A mentor's display name is editable. Only an explicit account assignment grants access.
 function scope(user) {
-  return user.role === 'staff' ? {} : { teacherId: user._id };
+  return user.role === 'staff' ? {} : { teacherId: user._id, identityReview: { $ne: true } };
 }
 
 function teacherList() {

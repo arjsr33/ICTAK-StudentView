@@ -16,11 +16,22 @@ const app = express();
 // Vercel supplies the client IP through its edge proxy. Keep local proxy trust disabled.
 if (process.env.VERCEL === '1') app.set('trust proxy', 1);
 app.locals.origin = new URL(process.env.FRONTEND_URL || 'http://localhost:5173').origin;
-if (process.env.SMTP_URL && process.env.MAIL_FROM) {
-  const transport = require('nodemailer').createTransport(process.env.SMTP_URL);
-  app.locals.sendRecovery = (to, url) =>
-    transport.sendMail({
-      from: process.env.MAIL_FROM,
+const sender = process.env.MAIL_FROM?.trim();
+const smtp = process.env.SMTP_URL?.trim();
+const gmailPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
+if (sender && (smtp || gmailPassword)) {
+  const transport = require('nodemailer').createTransport(smtp || {
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    auth: { user: sender, pass: gmailPassword },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  });
+  app.locals.sendRecovery = async (to, url) => {
+    const result = await transport.sendMail({
+      from: sender,
       to,
       subject: 'Reset your Chandni Academy password',
       text:
@@ -28,6 +39,9 @@ if (process.env.SMTP_URL && process.env.MAIL_FROM) {
         url +
         '\nIf you did not request this change, ignore this email.',
     });
+    if (result.accepted?.length !== 1) throw new Error('Mail transport did not accept the recipient.');
+    console.info('Password recovery email accepted by transport.');
+  };
 }
 
 app.use(helmet());

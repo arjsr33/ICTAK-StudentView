@@ -33,7 +33,8 @@ async function authenticateToken(req, res, next) {
   await ensureDatabase();
   const user = await Signup.findById(payload.sub);
   check(
-    user && ['student', 'teacher', 'staff'].includes(user.role) && user.sessionVersion === payload.version,
+    user && !user.identityReview && ['student', 'teacher', 'staff'].includes(user.role) &&
+      user.sessionVersion === payload.version,
     'Please sign in again.',
     401
   );

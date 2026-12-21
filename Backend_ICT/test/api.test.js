@@ -12,6 +12,7 @@ process.env.MONGODB_URL = mongo + '/ictak_test_' + crypto.randomBytes(6).toStrin
 process.env.JWT_SECRET = crypto.randomUUID();
 process.env.NODE_ENV = 'test';
 process.env.SMTP_URL = '';
+process.env.GMAIL_APP_PASSWORD = '';
 process.env.CROSS_SITE = 'false';
 process.env.UPLOAD_MB = '10';
 
@@ -330,4 +331,64 @@ test('only admins can grant and revoke dedicated teacher accounts, invalidating 
   await admin(path, 'PUT', { ...change, enabled: false }, 204);
   await signedIn('/staff', 'GET', null, 401);
   await applicant('/auth/login', 'POST', { email, password }, 403);
+});
+
+test('identity review blocks account access and disclosure while preserving admin history', async () => {
+  const Signup = require('../model/Signup');
+  const Course = require('../model/studentCourseData');
+  const email = 'review-hold@example.test';
+  const student = client();
+  const admin = await login('staff');
+  const teacher = await login('teacher');
+  await student('/auth/register', 'POST', {
+    name: 'Hold', email, password, phone: '1000000006', batch: 'Example', accepted: true,
+  }, 201);
+  await student('/auth/forgot-password', 'POST', { email });
+  const previous = recovery;
+  await Signup.updateOne({ email }, { identityReview: true });
+  const course = await Course.findOneAndUpdate(
+    { s_id: email },
+    { identityReview: true, legacyHistory: true, teacherId: (await Signup.findOne({ role: 'teacher' }))._id }
+  );
+  await mongoose.connection.collection('legacyregistrations').insertOne({
+    lookupEmail: email, name: 'Original', privateField: 'excluded',
+  });
+  await mongoose.connection.collection('legacyenrolments').insertOne({
+    lookupEmail: email, s_exitscore: 0,
+  });
+  await student('/auth/me', 'GET', null, 401);
+  await student('/auth/login', 'POST', { email, password }, 401);
+  await student('/auth/forgot-password', 'POST', { email });
+  assert.equal(recovery === previous, true);
+  await student('/auth/reset-password', 'POST', { token: previous, password }, 400);
+  const path = '/staff/students/' + course._id;
+  const view = await admin(path);
+  assert.equal(view.history.accounts[0].name, 'Original');
+  assert.equal(view.history.accounts[0].privateField, undefined);
+  assert.equal(view.history.courses[0].s_exitscore, 0);
+  assert.equal(view.student.identityReview, true);
+  await teacher(path, 'GET', null, 404);
+  await admin(path, 'PUT', {}, 409);
+  await admin(path + '/teacher', 'PUT', { teacherId: null }, 409);
+});
+
+test('legacy reconciliation keeps original identities and marks without choosing a score', () => {
+  const { planLegacy } = require('../scripts/legacy');
+  const first = { name: 'A', email: 'first@example.test', password, _id: 1 };
+  const second = { ...first, name: 'B', email: 'FIRST@example.test', _id: 2 };
+  const course = { s_id: first.email, s_name: 'A', s_exitscore: 0, _id: 3 };
+  const other = { ...course, s_exitscore: 95, _id: 4 };
+  const result = planLegacy([first, second], [course, other]);
+  assert.equal(result.signups.length, 1);
+  assert.equal(result.studentcourses.length, 1);
+  assert.equal(result.signups[0].identityReview, true);
+  assert.equal(result.studentcourses[0].identityReview, true);
+  assert.equal(result.studentcourses[0].s_exitscore, undefined);
+  assert.deepEqual(result.legacyenrolments.map(row => row.s_exitscore), [0, 95]);
+  assert.deepEqual(result.legacyregistrations.map(row => row.name), ['A', 'B']);
+  assert.ok(result.legacyregistrations.every(row => !('password' in row)));
+  const same = planLegacy([first, { ...second, name: 'A' }], [course, other]);
+  assert.equal(same.signups[0].identityReview, false);
+  assert.equal(same.signups[0].password, 'reset-required');
+  assert.throws(() => planLegacy([{ ...first, role: 'staff' }], []));
 });

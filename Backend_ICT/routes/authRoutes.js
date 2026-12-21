@@ -81,6 +81,7 @@ router.post('/login', limit, requireDatabase, async (req, res) => {
   check(
     typeof req.body.password === 'string' &&
       user &&
+      !user.identityReview &&
       (await bcrypt.compare(req.body.password, user.password)),
     'Incorrect email or password.',
     401
@@ -116,7 +117,7 @@ router.post('/forgot-password', recoveryLimit, requireDatabase, async (req, res)
   check(req.app.locals.sendRecovery, 'Email recovery is unavailable. Contact student support.', 503);
   const token = crypto.randomBytes(32).toString('hex');
   const user = await Signup.findOneAndUpdate(
-    { email: address },
+    { email: address, identityReview: { $ne: true } },
     {
       resetDigest: digest(token),
       resetExpires: new Date(Date.now() + 30 * 60000),
@@ -124,7 +125,16 @@ router.post('/forgot-password', recoveryLimit, requireDatabase, async (req, res)
   );
   if (user) {
     const url = req.app.locals.origin + '/reset-password#' + token;
-    await req.app.locals.sendRecovery(address, url);
+    try {
+      await req.app.locals.sendRecovery(address, url);
+    } catch {
+      // A concurrent request may have issued a newer token. Only revoke this one.
+      await Signup.updateOne(
+        { _id: user._id, resetDigest: digest(token) },
+        { $unset: { resetDigest: 1, resetExpires: 1 } }
+      );
+      console.error('Password recovery email delivery failed.');
+    }
   }
   res.json({ message: 'If you have an account, check your email for a link valid for 30 minutes.' });
 });
@@ -136,6 +146,7 @@ router.post('/reset-password', limit, requireDatabase, async (req, res) => {
     {
       resetDigest: digest(token),
       resetExpires: { $gt: new Date() },
+      identityReview: { $ne: true },
     },
     { $set: { password: hash }, $inc: { sessionVersion: 1 }, $unset: { resetDigest: 1, resetExpires: 1 } }
   );

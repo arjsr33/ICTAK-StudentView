@@ -24,6 +24,7 @@ router.get('/', async (req, res) => {
 async function student(req) {
   const row = await Course.findOne({ _id: id(req.params.id), ...scope(req.user) });
   check(row, 'Student not found.', 404);
+  check(req.method === 'GET' || !row.identityReview, 'Resolve the student identity first.', 409);
   return row;
 }
 
@@ -35,7 +36,20 @@ router.get('/students/:id', async (req, res) => {
     req.user.role === 'staff' ? teacherList() : [],
   ]);
   check(summary, 'Student not found.', 404);
-  res.json({ student: summary, teachers, assignment, ...(await records(row.s_id, assignment)) });
+  let history;
+  if (req.user.role === 'staff' && row.legacyHistory) {
+    const filter = { lookupEmail: row.s_id };
+    const [accounts, courses] = await Promise.all([
+      Course.db.collection('legacyregistrations').find(filter, {
+        projection: { name: 1, email: 1, batch: 1, phone: 1 },
+      }).sort({ _id: 1 }).toArray(),
+      Course.db.collection('legacyenrolments').find(filter, {
+        projection: { s_name: 1, s_course: 1, s_grade: 1, s_exitscore: 1, s_startdate: 1, s_mentor: 1 },
+      }).sort({ _id: 1 }).toArray(),
+    ]);
+    history = { accounts, courses };
+  }
+  res.json({ student: summary, teachers, assignment, history, ...(await records(row.s_id, assignment)) });
 });
 
 router.put('/students/:id/teacher', staffOnly, async (req, res) => {
@@ -95,7 +109,7 @@ router.put('/work/:id', async (req, res) => {
   check(
     work &&
       work.student !== req.user.email &&
-      (await Course.exists({ s_id: work.student, ...scope(req.user) })),
+      (await Course.exists({ s_id: work.student, ...scope(req.user), identityReview: { $ne: true } })),
     'Work unavailable for review.',
     403
   );

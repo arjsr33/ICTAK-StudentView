@@ -74,7 +74,9 @@ function Roster({ students, teachers, admin }) {
               )}
             </span>
             <span className={'badge ' + (!person.verifiedAt || pending ? 'warn' : 'good')}>
-              {!person.verifiedAt ? 'Verify enrolment' : pending ? pending + ' to review' : 'Verified'}
+              {person.identityReview
+                ? 'Check identity'
+                : !person.verifiedAt ? 'Verify enrolment' : pending ? pending + ' to review' : 'Verified'}
             </span>
             <ChevronRight aria-hidden="true" />
           </Link>

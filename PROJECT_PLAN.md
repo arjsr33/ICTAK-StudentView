@@ -65,6 +65,8 @@ Test anonymous, pending, eligible, assigned, teacher applicant, approved teacher
 
 ### Release checklist
 
+On 21 December 2026 the encrypted source backup was restored on an isolated server and checked against all nine collections. Rehearsal preserved 750 original registrations and 769 enrolments, with credentials excluded from the portal archive. Fifteen addresses require identity review. Follow [legacy identity review](README.md#legacy-identity-review) before releasing access. Check first-admin sign-in and password recovery delivery separately.
+
 The [Vercel production configuration](README.md#vercel-production-configuration) covers both project roots, domain routing, the upload limit and smoke checks. Keep the old production deployment available until the new backend and frontend have passed their checks.
 
 The two production projects track `main`. Both legacy frontend domains redirect to [Chandni Academy](https://chandniacademy.vercel.app). Confirm that the direct and proxied health endpoints both return HTTP 200 and `{"ready":true}` before opening registration. The API suite covers database readiness and anonymous access during an outage. CI uses Ubuntu 24.04 for compatibility with the locked Chromium installer.

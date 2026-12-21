@@ -11,6 +11,7 @@ module.exports = mongoose.model(
       batch: String,
       role: { type: String, enum: ['student', 'applicant', 'teacher', 'staff'], default: 'student' },
       sessionVersion: { type: Number, default: 0 },
+      identityReview: Boolean,
       resetDigest: { type: String, select: false },
       resetExpires: Date,
       lastSeenUpdates: Date,

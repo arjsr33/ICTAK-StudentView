@@ -39,7 +39,9 @@ router.get('/:id/file', async (req, res) => {
   const query = { _id: id(req.params.id) };
   if (req.user.role !== 'staff') query.student = req.user.email;
   if (req.user.role === 'teacher') {
-    query.student = { $in: await Course.distinct('s_id', { teacherId: req.user._id }) };
+    query.student = {
+      $in: await Course.distinct('s_id', { teacherId: req.user._id, identityReview: { $ne: true } }),
+    };
   }
   const work = await Work.findOne(query).select('+attachment');
   check(work?.attachment, 'File unavailable.', 404);

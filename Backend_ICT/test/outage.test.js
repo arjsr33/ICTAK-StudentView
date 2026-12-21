@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 process.env.MONGODB_URL = '';
 process.env.JWT_SECRET = crypto.randomUUID();
 process.env.SMTP_URL = '';
+process.env.GMAIL_APP_PASSWORD = '';
 process.env.NODE_ENV = 'test';
 const app = require('../app');
 

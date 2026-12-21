@@ -16,7 +16,7 @@ const modes = {
   signup: ['Create your account', 'Register for a course to start your project journey.', 'Create account'],
   'forgot-password': [
     'Forgot your password?',
-    'Enter your account email to request a reset link.',
+    'Enter your account email to request a reset link. If your address was used for multiple students, contact the academy to confirm your identity.',
     'Send reset link',
   ],
   'reset-password': ['Choose a new password', 'Use a password you do not use elsewhere.', 'Reset password'],

@@ -7,6 +7,35 @@ import { Back, Field, Form, Heading, Resource, Notice } from './UI'
 import { Receipt } from './ProjectDashboard'
 import { StudentActivity, activityFor } from './StudentActivity'
 
+function LegacyHistory({ history }) {
+  return (
+    <section className="panel stack">
+      <h2>Original records</h2>
+      <p>These historical entries are unverified. Check them against the academy register.</p>
+      <details>
+        <summary>Registrations ({history.accounts.length})</summary>
+        {history.accounts.map((row) => (
+          <article className="receipt" key={row._id}>
+            <strong>{row.name}</strong>
+            <p>{[row.email, row.phone, row.batch].filter(Boolean).join(' · ')}</p>
+            <small>Record {row._id}</small>
+          </article>
+        ))}
+      </details>
+      <details>
+        <summary>Enrolments ({history.courses.length})</summary>
+        {history.courses.map((row) => (
+          <article className="receipt" key={row._id}>
+            <strong>{row.s_name} · {row.s_course}</strong>
+            <p>Score {row.s_exitscore ?? 'unrecorded'} · Grade {row.s_grade || 'unrecorded'}</p>
+            <small>Record {row._id}</small>
+          </article>
+        ))}
+      </details>
+    </section>
+  )
+}
+
 export function Review() {
   const { id } = useParams()
   const { user } = useSession()
@@ -27,7 +56,7 @@ export function Review() {
     <div className="wrap section desk">
       <Back to="/staff">{roleName(user)} dashboard</Back>
       <Resource state={state}>
-        {({ student, teachers, assignment, tasks, work }) => (
+        {({ student, teachers, assignment, tasks, work, history }) => (
           <>
             <Heading title={student.name} label="Student record">
               {student.email} · {student.course}
@@ -55,7 +84,7 @@ export function Review() {
                     <div className="stack" key={entry._id}>
                       <h3>{tasks.find((task) => task.key === entry.task)?.title}</h3>
                       <Receipt entry={entry} staff />
-                      {!entry.legacy && (
+                      {!entry.legacy && !student.identityReview && (
                         <Form submit={save('/staff/work/' + entry._id, 'marks')} label="Save review">
                           <Field
                             type="number"
@@ -97,7 +126,14 @@ export function Review() {
                     <StudentActivity record events={activityFor([student])} />
                   </details>
                 </section>
-                {admin && (
+                {admin && student.identityReview && (
+                  <Notice error>
+                    Conflicting records share this address. Sign-in, password reset and record changes
+                    are on hold until the academy verifies ownership of the coursework.
+                  </Notice>
+                )}
+                {admin && history && <LegacyHistory history={history} />}
+                {admin && !student.identityReview && (
                   <>
                     <Form
                       className="panel"

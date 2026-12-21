@@ -67,7 +67,7 @@ Keep the existing database and credentials. The new optional `teacherId` on cour
 | JWT_SECRET | Required server-side signing secret of at least 32 characters |
 | FRONTEND_URL | Public browser origin, including scheme and non-default port. Used for CORS, writes and recovery links |
 | HOST and PORT | Local API listener, default 127.0.0.1 and 5000. Set HOST explicitly for a container |
-| SMTP_URL and MAIL_FROM | Outbound SMTP transport and approved sender for password recovery. Recovery displays an availability message until both are configured |
+| MAIL_FROM and either SMTP_URL or GMAIL_APP_PASSWORD | Use an approved sender and a private SMTP connection URL. Alternatively use the Gmail address as the sender and a dedicated Gmail app password as a sensitive backend secret. SMTP_URL takes priority. Redeploy after changes. |
 | UPLOAD_MB | Maximum file size in MiB, integer from 1 to 10, default 10. Choose a limit supported by the host including multipart overhead |
 | CROSS_SITE | Default false. Set true only for a cross-site HTTPS deployment with credentialed requests |
 | VITE_API_URL | Optional public frontend build variable including /api, no secrets. Default /api on the same origin |
@@ -112,6 +112,12 @@ The [backend configuration](Backend_ICT/vercel.json) sets a 4 MiB upload limit t
 Check `/api/health` and `/api/auth/session` through the frontend. Anonymous sessions should return JSON `null`. Check that protected student and staff endpoints return HTTP 401 without a session. Verify direct navigation to `/login` and `/teacher-request`. Run account creation, grading and file tests on disposable data only.
 
 The [direct health check](https://chandniacademy-backend.vercel.app/api/health) and [proxied health check](https://chandniacademy.vercel.app/api/health) ping MongoDB. HTTP 503 with `{"ready":false}` indicates that the API cannot serve database requests or its signing configuration is incomplete. Check the existing cluster's state in Atlas, its DNS records and the production settings in Vercel. Anonymous session checks, logout and public pages can still work during a database outage. Verify both health endpoints again after recovery.
+
+## Legacy identity review
+
+The one-time reconciliation uses the [legacy planner](Backend_ICT/scripts/legacy.js) only on the original unverified data. It groups trimmed, lower-case addresses, reserves duplicate addresses, and keeps original registrations and enrolments in `legacyregistrations` and `legacyenrolments`. These collections contain no passwords or recovery credentials. Keep a separate encrypted backup before making changes. The planner refuses accounts with roles and verified or assigned enrolments. Do not rerun it on the live portal.
+
+Admins can open **Students** and expand **Original records**. An identity hold prevents login, recovery, teacher access, assignment and grading. Independently verify names, contact details, projects and submission ownership before splitting or releasing records. Never give the owner of a shared mailbox access to another person's work. Use a separate verified address per person, retain source IDs, reconcile assessments with staff and invalidate sessions on any ownership change. Historical scores stay unverified. Credentials from repeated registrations or unsupported formats require a password reset.
 
 ## Production handover
 

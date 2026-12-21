@@ -9,6 +9,7 @@ Object.assign(process.env, {
   JWT_SECRET: crypto.randomUUID(),
   NODE_ENV: 'test',
   SMTP_URL: '',
+  GMAIL_APP_PASSWORD: '',
   UPLOAD_MB: '10',
   CROSS_SITE: 'false',
   FRONTEND_URL: 'http://127.0.0.1:31901',

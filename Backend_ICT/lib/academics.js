@@ -27,6 +27,7 @@ function courseView(c) {
   const verified = Boolean(c.verifiedAt);
   return {
     id: c._id,
+    identityReview: Boolean(c.identityReview),
     name: c.s_name,
     email: c.s_id,
     course: c.s_course,

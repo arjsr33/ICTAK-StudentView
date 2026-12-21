@@ -12,7 +12,7 @@ function field(value, name, max = 120, optional = false) {
 }
 function email(value) {
   const address = field(value, 'email', 254).toLowerCase();
-  check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address), 'Enter a valid email address.');
+  check(/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z0-9-]+$/.test(address), 'Enter a valid email address.');
   return address;
 }
 function phone(value) {
