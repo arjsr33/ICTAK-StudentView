@@ -6,6 +6,7 @@ const Signup = require('../model/Signup');
 const Course = require('../model/studentCourseData');
 const { check, field, email, phone } = require('../lib/validation');
 const { authenticateToken, startSession, clearSession } = require('../middleware/authenticateToken');
+const { requireDatabase } = require('../middleware/database');
 
 const limit = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -72,10 +73,10 @@ async function register(req, res, teacherRequest) {
   startSession(account, res);
   res.status(201).json(profile(account));
 }
-router.post('/register', limit, (req, res) => register(req, res, false));
-router.post('/teacher-request', limit, (req, res) => register(req, res, true));
+router.post('/register', limit, requireDatabase, (req, res) => register(req, res, false));
+router.post('/teacher-request', limit, requireDatabase, (req, res) => register(req, res, true));
 
-router.post('/login', limit, async (req, res) => {
+router.post('/login', limit, requireDatabase, async (req, res) => {
   const user = await Signup.findOne({ email: email(req.body.email) }).select('+password');
   check(
     typeof req.body.password === 'string' &&
@@ -110,7 +111,7 @@ router.patch('/me', authenticateToken, async (req, res) => {
   res.json(profile(req.user));
 });
 
-router.post('/forgot-password', recoveryLimit, async (req, res) => {
+router.post('/forgot-password', recoveryLimit, requireDatabase, async (req, res) => {
   const address = email(req.body.email);
   check(req.app.locals.sendRecovery, 'Email recovery is unavailable. Contact student support.', 503);
   const token = crypto.randomBytes(32).toString('hex');
@@ -128,7 +129,7 @@ router.post('/forgot-password', recoveryLimit, async (req, res) => {
   res.json({ message: 'If you have an account, check your email for a link valid for 30 minutes.' });
 });
 
-router.post('/reset-password', limit, async (req, res) => {
+router.post('/reset-password', limit, requireDatabase, async (req, res) => {
   const token = field(req.body.token, 'recovery link', 64);
   const hash = await bcrypt.hash(password(req.body.password), 12);
   const user = await Signup.findOneAndUpdate(

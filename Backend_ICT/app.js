@@ -3,10 +3,10 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 const cors = require('cors');
 const helmet = require('helmet');
-const mongoose = require('mongoose');
 const multer = require('multer');
 const { rateLimit } = require('express-rate-limit');
 const connectDB = require('./db/dbConnect');
+const { requireDatabase } = require('./middleware/database');
 const { authenticateToken, studentOnly, reviewerOnly } = require('./middleware/authenticateToken');
 const { field, email, phone, check } = require('./lib/validation');
 const { Enquiry } = require('./model/records');
@@ -34,7 +34,7 @@ app.use(helmet());
 app.use(cors({ origin: app.locals.origin, credentials: true }));
 app.use(express.json({ limit: '32kb' }));
 app.use(cookieParser());
-app.use(async (req, res, next) => {
+app.use((req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     check(
@@ -45,12 +45,19 @@ app.use(async (req, res, next) => {
     );
   }
   check(process.env.JWT_SECRET?.length >= 32, 'Service configuration incomplete.', 503);
-  await connectDB();
   req.body ??= {};
   next();
 });
 
-app.get('/api/health', (req, res) => res.json({ ready: mongoose.connection.readyState === 1 }));
+app.get('/api/health', async (req, res) => {
+  try {
+    const { connection } = await connectDB();
+    await connection.db.command({ ping: 1 });
+    res.json({ ready: true });
+  } catch {
+    res.status(503).json({ ready: false });
+  }
+});
 app.use('/api/auth', require('./routes/authRoutes'));
 app.post(
   '/api/contact',
@@ -59,6 +66,7 @@ app.post(
     windowMs: 900000,
     message: { message: 'Please wait before sending another message.' },
   }),
+  requireDatabase,
   async (req, res) => {
     const body = req.body;
     const entry = await Enquiry.create({
@@ -80,6 +88,9 @@ app.use((req, res) => res.status(404).json({ message: 'Page not found.' }));
 
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
+  if (req.path === '/api/health' && err.publicStatus === 503) {
+    return res.status(503).json({ ready: false });
+  }
   if (req.path === '/api/auth/session' && err.publicStatus === 401) {
     require('./middleware/authenticateToken').clearSession(res);
     return res.json(null);

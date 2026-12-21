@@ -60,6 +60,10 @@ function file(content = pdf) {
   return data;
 }
 
+test('readiness confirms the database accepts commands', async () => {
+  assert.deepEqual(await client()('/health'), { ready: true });
+});
+
 test('pending applications require verified marks, and assignment is unique', async () => {
   const student = client();
   const email = 'pending@example.test';

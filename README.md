@@ -100,7 +100,7 @@ The browser suite starts a temporary preview on 31901 and API on 31902. Run it a
 
 ## Vercel production configuration
 
-Use two Git-backed projects with `main` as the production branch. The following are the intended hostnames. Confirm that the backend alias belongs to the academy's deployment before sending any traffic to it.
+Both Git-backed projects deploy from `main`. The public site is [Chandni Academy](https://chandniacademy.vercel.app). The old frontend addresses `ictportal.vercel.app` and `ictakportal.vercel.app` redirect to it and preserve the requested path and query string.
 
 | Project | Root directory | Production configuration |
 | --- | --- | --- |
@@ -110,6 +110,8 @@ Use two Git-backed projects with `main` as the production branch. The following 
 The [backend configuration](Backend_ICT/vercel.json) sets a 4 MiB upload limit to leave room for multipart data under [Vercel's default request limits](https://vercel.com/docs/functions/limitations). Local installations can use the larger limit described above. Keep private API responses out of the CDN cache. If either domain changes, update the rewrite destination and the approved frontend origin together.
 
 Check `/api/health` and `/api/auth/session` through the frontend. Anonymous sessions should return JSON `null`. Check that protected student and staff endpoints return HTTP 401 without a session. Verify direct navigation to `/login` and `/teacher-request`. Run account creation, grading and file tests on disposable data only.
+
+The [direct health check](https://chandniacademy-backend.vercel.app/api/health) and [proxied health check](https://chandniacademy.vercel.app/api/health) ping MongoDB. HTTP 503 with `{"ready":false}` indicates that the API cannot serve database requests or its signing configuration is incomplete. Check the existing cluster's state in Atlas, its DNS records and the production settings in Vercel. Anonymous session checks, logout and public pages can still work during a database outage. Verify both health endpoints again after recovery.
 
 ## Production handover
 

@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const Signup = require('../model/Signup');
+const { ensureDatabase } = require('./database');
 const { check } = require('../lib/validation');
 
 const cookie = 'ictak_session';
@@ -29,6 +30,7 @@ async function authenticateToken(req, res, next) {
   } catch {
     return res.status(401).json({ message: 'Please sign in to continue.' });
   }
+  await ensureDatabase();
   const user = await Signup.findById(payload.sub);
   check(
     user && ['student', 'teacher', 'staff'].includes(user.role) && user.sessionVersion === payload.version,
