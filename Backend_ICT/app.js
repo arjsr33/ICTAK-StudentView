@@ -13,6 +13,8 @@ const { Enquiry } = require('./model/records');
 const { uploadMB } = require('./lib/uploads');
 
 const app = express();
+// Vercel supplies the client IP through its edge proxy. Keep local proxy trust disabled.
+if (process.env.VERCEL === '1') app.set('trust proxy', 1);
 app.locals.origin = new URL(process.env.FRONTEND_URL || 'http://localhost:5173').origin;
 if (process.env.SMTP_URL && process.env.MAIL_FROM) {
   const transport = require('nodemailer').createTransport(process.env.SMTP_URL);

@@ -65,6 +65,8 @@ Test anonymous, pending, eligible, assigned, teacher applicant, approved teacher
 
 ### Release checklist
 
+The [Vercel production configuration](README.md#vercel-production-configuration) covers both project roots, domain routing, the upload limit and smoke checks. Keep the old production deployment available until the new backend and frontend have passed their checks.
+
 - [ ] Course team approves catalogue, projects, eligibility above 50, deadline targets, late work and who may review each record. Defaults are in [Content and assessment](README.md#content-and-assessment).
 - [ ] Operations rehearses backup, restore, duplicate reconciliation and index creation on an isolated copy. Staff verify legacy scores and agree a recovery process for files whose original bytes are missing.
 - [ ] Administrators verify each teacher’s identity independently, assign students and confirm that removing an assignment blocks access to both records and files.

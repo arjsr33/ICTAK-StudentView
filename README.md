@@ -98,6 +98,19 @@ npm run test:e2e
 
 The browser suite starts a temporary preview on 31901 and API on 31902. Run it against a build using the default /api path. Use `npm audit` in each package directory for dependency checks. The [verification workflow](.github/workflows/verify.yml) performs the same checks on pushes and pull requests.
 
+## Vercel production configuration
+
+Use two Git-backed projects with `main` as the production branch. The following are the intended hostnames. Confirm that the backend alias belongs to the academy's deployment before sending any traffic to it.
+
+| Project | Root directory | Production configuration |
+| --- | --- | --- |
+| `chandniacademy-backend` | `Backend_ICT` | Keep the existing MongoDB connection and a stable signing secret. Set `FRONTEND_URL=https://chandniacademy.vercel.app` and `CROSS_SITE=false`. Check that `https://chandniacademy-backend.vercel.app/api/health` returns `{"ready":true}`. |
+| `chandniacademy` | `Frontend_ICT` | Vite builds `dist`. Leave `VITE_API_URL` unset or set it to `/api`. The first rule in [vercel.json](Frontend_ICT/vercel.json) proxies API traffic before the SPA fallback, including cookies and downloads. |
+
+The [backend configuration](Backend_ICT/vercel.json) sets a 4 MiB upload limit to leave room for multipart data under [Vercel's default request limits](https://vercel.com/docs/functions/limitations). Local installations can use the larger limit described above. Keep private API responses out of the CDN cache. If either domain changes, update the rewrite destination and the approved frontend origin together.
+
+Check `/api/health` and `/api/auth/session` through the frontend. Anonymous sessions should return JSON `null`. Check that protected student and staff endpoints return HTTP 401 without a session. Verify direct navigation to `/login` and `/teacher-request`. Run account creation, grading and file tests on disposable data only.
+
 ## Production handover
 
 1. Back up the database, check duplicate identifiers and reconcile historical accounts with staff. Unique keys cover signup email, student course ID, project assignment student ID and forum batch. Run `npm run indexes` from Backend_ICT using the target environment before allowing writes. It adds declared indexes without dropping existing ones. Resolve any conflicts manually on a restored copy first.
